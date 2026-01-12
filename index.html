@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 끝말잇기 대결</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+        }
+        .chat-container {
+            height: calc(100vh - 300px);
+            overflow-y: auto;
+        }
+        .bubble {
+            max-width: 80%;
+            border-radius: 20px;
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4">
+
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+        <!-- Header -->
+        <div class="bg-indigo-600 p-6 text-white text-center">
+            <h1 class="text-2xl font-bold">끝말잇기 대결</h1>
+            <p class="text-indigo-100 text-sm opacity-80">AI 박사와 단어 대결을 시작하세요!</p>
+            <div class="flex justify-around mt-4">
+                <div class="text-center">
+                    <p class="text-xs uppercase">점수</p>
+                    <p id="score" class="text-xl font-bold">0</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs uppercase">남은 시간</p>
+                    <p id="timer" class="text-xl font-bold text-yellow-300">30</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chat Area -->
+        <div id="chat-container" class="chat-container p-4 bg-gray-50 space-y-2">
+            <!-- Messages will appear here -->
+            <div class="flex justify-center">
+                <span class="bg-gray-200 text-gray-600 text-xs px-3 py-1 rounded-full">게임이 시작되었습니다. 첫 단어를 입력하세요!</span>
+            </div>
+        </div>
+
+        <!-- Current Word Display -->
+        <div class="bg-indigo-50 p-3 border-t border-indigo-100 text-center">
+            <span class="text-gray-500 text-xs">제시어:</span>
+            <span id="current-word" class="ml-2 text-indigo-700 font-bold text-lg">---</span>
+        </div>
+
+        <!-- Input Area -->
+        <form id="game-form" class="p-4 bg-white flex gap-2">
+            <input type="text" id="word-input" 
+                class="flex-1 border-2 border-gray-200 rounded-xl px-4 py-2 focus:outline-none focus:border-indigo-500 transition-all"
+                placeholder="단어를 입력하세요..." autocomplete="off">
+            <button type="submit" 
+                class="bg-indigo-600 text-white px-6 py-2 rounded-xl font-bold hover:bg-indigo-700 active:scale-95 transition-all">
+                입력
+            </button>
+        </form>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-8 max-w-sm w-full text-center">
+            <h2 class="text-3xl font-bold text-red-600 mb-2">게임 종료!</h2>
+            <p id="modal-msg" class="text-gray-600 mb-6">시간이 초과되었습니다.</p>
+            <div class="bg-gray-100 rounded-xl p-4 mb-6">
+                <p class="text-sm text-gray-500">최종 점수</p>
+                <p id="final-score" class="text-4xl font-bold text-indigo-600">0</p>
+            </div>
+            <button onclick="resetGame()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700">
+                다시 하기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 간단한 AI 단어 데이터베이스 (예시)
+        const aiDatabase = [
+            "기차", "차표", "표범", "범인", "인사", "사과", "과일", "일기", "기상", "상자", 
+            "자전거", "거울", "울음", "음악", "악기", "기린", "린스", "스위스", "스낵", "낚시",
+            "시계", "계란", "란닝구", "구름", "름름함", "함수", "수박", "박수", "수정", "정원",
+            "원숭이", "이름", "음성", "성공", "공룡", "룡해", "해질녘", "녘새", "새벽", "벽지",
+            "지갑", "갑옷", "옷장", "장미", "미소", "소리", "리듬", "듬직함", "함께", "게임"
+        ];
+
+        let currentWord = "";
+        let usedWords = new Set();
+        let score = 0;
+        let timeLeft = 30;
+        let timerInterval;
+        let isGameOver = false;
+
+        const chatContainer = document.getElementById('chat-container');
+        const wordInput = document.getElementById('word-input');
+        const gameForm = document.getElementById('game-form');
+        const currentWordDisplay = document.getElementById('current-word');
+        const scoreDisplay = document.getElementById('score');
+        const timerDisplay = document.getElementById('timer');
+        const modal = document.getElementById('modal');
+        const modalMsg = document.getElementById('modal-msg');
+        const finalScoreDisplay = document.getElementById('final-score');
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timeLeft = 30;
+            timerDisplay.innerText = timeLeft;
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerDisplay.innerText = timeLeft;
+                if (timeLeft <= 0) {
+                    endGame("시간이 초과되었습니다!");
+                }
+            }, 1000);
+        }
+
+        function addMessage(sender, text) {
+            const div = document.createElement('div');
+            div.className = `flex ${sender === 'user' ? 'justify-end' : 'justify-start'}`;
+            
+            const innerDiv = document.createElement('div');
+            innerDiv.className = `bubble ${sender === 'user' ? 'bg-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-800'}`;
+            innerDiv.innerText = text;
+            
+            div.appendChild(innerDiv);
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function endGame(reason) {
+            isGameOver = true;
+            clearInterval(timerInterval);
+            modalMsg.innerText = reason;
+            finalScoreDisplay.innerText = score;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function resetGame() {
+            currentWord = "";
+            usedWords.clear();
+            score = 0;
+            isGameOver = false;
+            scoreDisplay.innerText = "0";
+            currentWordDisplay.innerText = "---";
+            chatContainer.innerHTML = '<div class="flex justify-center"><span class="bg-gray-200 text-gray-600 text-xs px-3 py-1 rounded-full">게임이 리셋되었습니다. 첫 단어를 입력하세요!</span></div>';
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            wordInput.value = "";
+            wordInput.focus();
+        }
+
+        function aiTurn(lastChar) {
+            // 사용자의 마지막 글자로 시작하는 AI 단어 찾기
+            const possibleWords = aiDatabase.filter(w => w.startsWith(lastChar) && !usedWords.has(w));
+            
+            setTimeout(() => {
+                if (possibleWords.length === 0) {
+                    endGame("AI가 단어를 찾지 못했습니다. 당신의 승리!");
+                    return;
+                }
+
+                const aiWord = possibleWords[Math.floor(Math.random() * possibleWords.length)];
+                usedWords.add(aiWord);
+                currentWord = aiWord;
+                currentWordDisplay.innerText = aiWord;
+                addMessage('ai', aiWord);
+                startTimer();
+            }, 800);
+        }
+
+        gameForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (isGameOver) return;
+
+            const input = wordInput.value.trim();
+            if (!input) return;
+
+            // 유효성 검사
+            if (input.length < 2) {
+                alert("두 글자 이상의 단어를 입력하세요!");
+                return;
+            }
+
+            if (usedWords.has(input)) {
+                alert("이미 사용된 단어입니다!");
+                return;
+            }
+
+            if (currentWord !== "") {
+                const lastChar = currentWord.charAt(currentWord.length - 1);
+                const firstChar = input.charAt(0);
+                
+                if (lastChar !== firstChar) {
+                    alert(`'${lastChar}'로 시작하는 단어를 입력해야 합니다!`);
+                    return;
+                }
+            }
+
+            // 사용자 입력 성공
+            usedWords.add(input);
+            addMessage('user', input);
+            currentWord = input;
+            currentWordDisplay.innerText = input;
+            score += 10;
+            scoreDisplay.innerText = score;
+            wordInput.value = "";
+
+            // 타이머 중지 후 AI 턴
+            clearInterval(timerInterval);
+            aiTurn(input.charAt(input.length - 1));
+        });
+
+        // 초기 포커스
+        wordInput.focus();
+    </script>
+</body>
+</html>
